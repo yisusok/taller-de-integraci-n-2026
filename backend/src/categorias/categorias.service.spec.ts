@@ -20,6 +20,7 @@ describe('CategoriasService (CAT-01)', () => {
     count: jest.Mock;
     createQueryBuilder: jest.Mock;
   };
+
   let dataSource: { query: jest.Mock };
 
   const catId = 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11';
