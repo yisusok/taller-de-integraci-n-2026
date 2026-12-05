@@ -1,10 +1,15 @@
 import { useEffect, useState } from 'react';
 import { useAuth0 } from '@auth0/auth0-react';
 import './App.css';
-import { LoginForm } from './components/Login/LoginForm';
-import { RegisterForm } from './components/Register/RegisterForm';
-import { ResetPasswordForm } from './components/ResetPassword/ResetPasswordForm';
 import { AddressBook } from './components/AddressBook/AddressBook';
+import { AuthShowcasePage } from './components/Auth/AuthShowcasePage';
+import {
+  authApi,
+  clearStoredSession,
+  getStoredToken,
+  persistSession,
+  readStoredSession,
+} from './components/Auth/auth.api';
 import { StockBackoffice } from './components/Stock/StockBackoffice';
 import { catalogApi, messageFromError } from './components/Catalog/api';
 import type { Categoria, Producto, Variante } from './components/Catalog/api';
@@ -13,7 +18,6 @@ import { StoreNavDrawer } from './components/Storefront/StoreNavDrawer';
 import { CartDrawer } from './components/Storefront/CartDrawer';
 import { NewsletterBanner } from './components/Storefront/NewsletterBanner';
 import { StoreFooter } from './components/Storefront/StoreFooter';
-import { AuthBenefitsAside } from './components/Storefront/AuthBenefitsAside';
 import { HomeView } from './components/Storefront/HomeView';
 import { SportsView } from './components/Storefront/SportsView';
 import { CatalogView } from './components/Storefront/CatalogView';
@@ -44,7 +48,7 @@ const getInitialState = () => {
 };
 
 export default function App() {
-  const { isAuthenticated, user, logout } = useAuth0();
+  const { isAuthenticated, user, logout, getIdTokenClaims } = useAuth0();
   const initial = getInitialState();
   const [activeView, setActiveView] = useState<StoreView>(initial.view);
   const [previousStoreView, setPreviousStoreView] = useState<
@@ -80,17 +84,16 @@ export default function App() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const [localUser, setLocalUser] = useState<UserSession | null>(() => {
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('local_user');
-      if (saved) {
-        try {
-          return JSON.parse(saved);
-        } catch {
-          return null;
+    const saved = readStoredSession();
+    return saved
+      ? {
+          id: saved.id,
+          nombre: saved.nombre,
+          email: saved.email,
+          rol: saved.rol,
+          avatar: saved.avatar ?? null,
         }
-      }
-    }
-    return null;
+      : null;
   });
 
   const activeUser: UserSession | null =
@@ -196,35 +199,44 @@ export default function App() {
   ]);
 
   useEffect(() => {
-    if (isAuthenticated && user?.email) {
-      const defaultApiUrl =
-        (import.meta.env.VITE_API_URL as string | undefined)?.replace(
-          /\/api\/?$/,
-          '',
-        ) || 'http://localhost:3000';
+    if (!isAuthenticated || !user?.email) return;
+    if (localUser?.email === user.email && getStoredToken()) return;
 
-      fetch(`${defaultApiUrl}/auth/sync-oauth`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+    let ignore = false;
+    (async () => {
+      try {
+        const claims = await getIdTokenClaims();
+        const idToken = claims?.__raw;
+        if (!idToken || ignore) return;
+
+        const data = await authApi.syncOauth({
+          idToken,
           email: user.email,
           nombre: user.name || user.nickname || 'Usuario Google',
-          avatar: user.picture || null,
-          providerId: user.sub || null,
-        }),
-      })
-        .then((res) => {
-          if (!res.ok) throw new Error('Error al sincronizar con el servidor');
-          return res.json();
-        })
-        .then((data) => {
-          if (data?.access_token) {
-            localStorage.setItem('access_token', data.access_token);
-          }
-        })
-        .catch((err) => console.error('Error al sincronizar con backend:', err));
-    }
-  }, [isAuthenticated, user]);
+          avatar: user.picture ?? null,
+          providerId: user.sub ?? null,
+        });
+        if (ignore || !data?.user) return;
+
+        persistSession(data.user, data.access_token, true);
+        setLocalUser({
+          id: data.user.id,
+          nombre: data.user.nombre,
+          email: data.user.email,
+          rol: data.user.rol,
+          avatar: data.user.avatar ?? null,
+        });
+      } catch (err) {
+        if (!ignore) {
+          console.error('Error al sincronizar con backend:', err);
+        }
+      }
+    })();
+
+    return () => {
+      ignore = true;
+    };
+  }, [isAuthenticated, user, localUser?.email, getIdTokenClaims]);
 
   useEffect(() => {
     if (!toastMessage) return;
@@ -455,25 +467,31 @@ export default function App() {
     setLocalUser(null);
     setCartItems([]);
     setCartDrawerOpen(false);
-    if (typeof window !== 'undefined') {
-      localStorage.removeItem('local_user');
-      localStorage.removeItem('access_token');
-    }
+    clearStoredSession();
     if (isAuthenticated) {
       logout({ logoutParams: { returnTo: window.location.origin } });
     }
     navigateTo('home');
   };
 
-  const handleLoginSuccess = (loggedUser: UserSession, token?: string) => {
+  const handleLoginSuccess = (
+    loggedUser: UserSession,
+    token?: string,
+    remember = true,
+  ) => {
     setLocalUser(loggedUser);
     setAuthPromptMessage(null);
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('local_user', JSON.stringify(loggedUser));
-      if (token) {
-        localStorage.setItem('access_token', token);
-      }
-    }
+    persistSession(
+      {
+        id: loggedUser.id ?? '',
+        nombre: loggedUser.nombre,
+        email: loggedUser.email,
+        rol: loggedUser.rol ?? 'cliente',
+        avatar: loggedUser.avatar ?? null,
+      },
+      token,
+      remember,
+    );
     navigateTo('home');
   };
 
@@ -503,21 +521,23 @@ export default function App() {
     activeView === 'forgot-password' ||
     activeView === 'reset-password';
 
-  const authHeading =
-    activeView === 'register'
-      ? {
-          title: 'CREAR CUENTA',
-          subtitle: 'Regístrate para comprar más rápido y guardar tus favoritos.',
+  if (isAuthView && !activeUser) {
+    return (
+      <AuthShowcasePage
+        key={activeView}
+        initialMode={activeView}
+        initialToken={resetToken}
+        authPromptMessage={authPromptMessage}
+        registeredUsersCount={registeredUsersCount}
+        onLoginSuccess={(loggedUser, token, remember) =>
+          handleLoginSuccess(loggedUser, token, remember)
         }
-      : activeView === 'forgot-password' || activeView === 'reset-password'
-        ? {
-            title: 'RECUPERAR CONTRASEÑA',
-            subtitle: 'Solicita o confirma el enlace de recuperación para tu cuenta.',
-          }
-        : {
-            title: 'INICIAR SESIÓN',
-            subtitle: 'Ingresa para guardar tus favoritos y gestionar tus envíos.',
-          };
+        onRegisterSuccess={() => setRegisteredUsersCount((prev) => prev + 1)}
+        onResetComplete={() => setResetToken('')}
+        onBackToStore={() => navigateTo('home')}
+      />
+    );
+  }
 
   return (
     <div className="store-shell">
@@ -638,87 +658,35 @@ export default function App() {
           />
         )}
 
-        {isAuthView && (
+        {isAuthView && activeUser && (
           <div className="sf-container sf-page-shell">
             <div className="sf-page-heading">
               <p className="sf-eyebrow">MI CUENTA</p>
-              <h1 className="sf-page-title">{authHeading.title}</h1>
-              <p className="sf-page-subtitle">{authHeading.subtitle}</p>
+              <h1 className="sf-page-title">SESIÓN ACTIVA</h1>
+              <p className="sf-page-subtitle">
+                Ya iniciaste sesión en tu cuenta de SNEAKER.
+              </p>
             </div>
 
-            {activeUser ? (
-              <div className="sf-profile-panel">
-                <p>Ya iniciaste sesión como {activeUser.nombre}.</p>
-                <div className="sf-profile-actions">
-                  <button
-                    type="button"
-                    className="sf-btn sf-btn--primary"
-                    onClick={() => navigateTo('account')}
-                  >
-                    IR A MI PERFIL
-                  </button>
-                  <button
-                    type="button"
-                    className="sf-btn sf-btn--outline"
-                    onClick={() => navigateTo('home')}
-                  >
-                    VOLVER A LA TIENDA
-                  </button>
-                </div>
+            <div className="sf-profile-panel">
+              <p>Ya iniciaste sesión como {activeUser.nombre}.</p>
+              <div className="sf-profile-actions">
+                <button
+                  type="button"
+                  className="sf-btn sf-btn--primary"
+                  onClick={() => navigateTo('account')}
+                >
+                  IR A MI PERFIL
+                </button>
+                <button
+                  type="button"
+                  className="sf-btn sf-btn--outline"
+                  onClick={() => navigateTo('home')}
+                >
+                  VOLVER A LA TIENDA
+                </button>
               </div>
-            ) : (
-              <div className="sf-auth-layout">
-                <div className="sf-auth-slot">
-                  {authPromptMessage && (
-                    <div className="sf-auth-prompt" role="alert">
-                      {authPromptMessage}
-                    </div>
-                  )}
-
-                  {registeredUsersCount > 0 && activeView === 'login' && (
-                    <div className="sf-inline-alert is-ok" style={{ marginBottom: '16px' }}>
-                      Cuenta creada ({registeredUsersCount}). Ya puedes ingresar con tus credenciales.
-                    </div>
-                  )}
-
-                  {activeView === 'login' && (
-                    <LoginForm
-                      onGoToRegister={() => setActiveView('register')}
-                      onForgotPassword={() => setActiveView('forgot-password')}
-                      onSuccess={handleLoginSuccess}
-                    />
-                  )}
-
-                  {activeView === 'register' && (
-                    <RegisterForm
-                      onSuccess={() => {
-                        setRegisteredUsersCount((prev) => prev + 1);
-                        setActiveView('login');
-                      }}
-                      onGoToLogin={() => setActiveView('login')}
-                      onForgotPassword={() => setActiveView('forgot-password')}
-                    />
-                  )}
-
-                  {(activeView === 'forgot-password' ||
-                    activeView === 'reset-password') && (
-                    <ResetPasswordForm
-                      initialToken={resetToken}
-                      onBackToLogin={() => {
-                        setResetToken('');
-                        setActiveView('login');
-                      }}
-                      onSuccess={() => {
-                        setResetToken('');
-                        setActiveView('login');
-                      }}
-                    />
-                  )}
-                </div>
-
-                <AuthBenefitsAside />
-              </div>
-            )}
+            </div>
           </div>
         )}
 

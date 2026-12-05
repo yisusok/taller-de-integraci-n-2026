@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { API_BASE_URL } from '../Stock/api';
 import './AddressBook.css';
 
 export interface AddressItem {
@@ -18,12 +19,8 @@ interface AddressBookProps {
   apiBaseUrl?: string;
 }
 
-const defaultApiUrl =
-  (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/api\/?$/, '') ||
-  'http://localhost:3000';
-
 export const AddressBook: React.FC<AddressBookProps> = ({
-  apiBaseUrl = defaultApiUrl,
+  apiBaseUrl = API_BASE_URL,
 }) => {
   const [addresses, setAddresses] = useState<AddressItem[]>([]);
   const [cargando, setCargando] = useState(false);
@@ -45,7 +42,10 @@ export const AddressBook: React.FC<AddressBookProps> = ({
   const [guardando, setGuardando] = useState(false);
 
   const getAuthHeaders = () => {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('access_token') : null;
+    const token =
+      typeof window !== 'undefined'
+        ? localStorage.getItem('access_token') || sessionStorage.getItem('access_token')
+        : null;
     return {
       'Content-Type': 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -75,7 +75,10 @@ export const AddressBook: React.FC<AddressBookProps> = ({
   useEffect(() => {
     let ignore = false;
     const loadInitial = async () => {
-      const token = typeof window !== 'undefined' ? localStorage.getItem('access_token') : null;
+      const token =
+        typeof window !== 'undefined'
+          ? localStorage.getItem('access_token') || sessionStorage.getItem('access_token')
+          : null;
       try {
         const res = await fetch(`${apiBaseUrl}/addresses`, {
           headers: {

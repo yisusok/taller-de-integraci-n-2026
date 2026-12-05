@@ -124,7 +124,8 @@ const messageFromPayload = (payload: unknown): string | null => {
 };
 
 export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const token = localStorage.getItem('access_token');
+  const token =
+    localStorage.getItem('access_token') || sessionStorage.getItem('access_token');
   const isFormData = typeof FormData !== 'undefined' && init.body instanceof FormData;
 
   let response: Response;

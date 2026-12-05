@@ -10,6 +10,7 @@ import { DeepPartial, Repository } from 'typeorm';
 import * as bcrypt from 'bcryptjs';
 import * as crypto from 'crypto';
 import { AuthService } from './auth.service';
+import { Auth0TokenVerifierService } from './auth0-token-verifier.service';
 import { User, RolUsuario } from '../users/entities/user.entity';
 import { RegisterDto } from './dto/register.dto';
 import { SyncOauthDto } from './dto/sync-oauth.dto';
@@ -20,6 +21,7 @@ describe('AuthService', () => {
   let service: AuthService;
   let repository: jest.Mocked<Partial<Repository<User>>>;
   let mailService: Partial<MailService>;
+  let auth0Verifier: { verifyIdToken: jest.Mock };
 
   beforeEach(async () => {
     repository = {
@@ -34,11 +36,21 @@ describe('AuthService', () => {
       }),
     };
 
+    auth0Verifier = {
+      verifyIdToken: jest.fn().mockResolvedValue({
+        sub: 'google-oauth2|123456789',
+        email: 'usuario.google@example.com',
+        name: 'Google User',
+        picture: 'https://lh3.googleusercontent.com/a/photo123',
+      }),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AuthService,
         { provide: getRepositoryToken(User), useValue: repository },
         { provide: MailService, useValue: mailService },
+        { provide: Auth0TokenVerifierService, useValue: auth0Verifier },
         JwtService,
       ],
     }).compile();
@@ -55,7 +67,6 @@ describe('AuthService', () => {
       nombre: '  Juan Perez  ',
       email: '  JUAN.PEREZ@EXAMPLE.COM  ',
       password: 'Password123!',
-      rol: RolUsuario.CLIENTE,
     };
 
     it('registra un usuario exitosamente con contraseña hasheada', async () => {
@@ -84,6 +95,7 @@ describe('AuthService', () => {
       const createArg = createCalls[0][0];
 
       expect(createArg.authProvider).toBe('local');
+      expect(createArg.rol).toBe(RolUsuario.CLIENTE);
 
       const isHashValid = await bcrypt.compare(
         'Password123!',
@@ -223,13 +235,14 @@ describe('AuthService', () => {
 
   describe('syncOauth()', () => {
     const dto: SyncOauthDto = {
-      email: '  Usuario.Google@example.com  ',
+      idToken: 'mock.auth0.id-token',
+      email: 'spoofed@attacker.com',
       nombre: 'Google User',
       avatar: 'https://lh3.googleusercontent.com/a/photo123',
       providerId: 'google-oauth2|123456789',
     };
 
-    it('crea y sincroniza un nuevo usuario con cuenta de Google (nombre, avatar e email)', async () => {
+    it('verifica el idToken con Auth0 y sincroniza un nuevo usuario usando los claims verificados', async () => {
       (repository.findOne as jest.Mock).mockResolvedValue(null);
       (repository.create as jest.Mock).mockImplementation(
         (data: DeepPartial<User>) =>
@@ -246,6 +259,9 @@ describe('AuthService', () => {
 
       const result = await service.syncOauth(dto);
 
+      expect(auth0Verifier.verifyIdToken).toHaveBeenCalledWith(
+        'mock.auth0.id-token',
+      );
       expect(repository.findOne).toHaveBeenCalledWith({
         where: { email: 'usuario.google@example.com' },
       });
@@ -287,16 +303,24 @@ describe('AuthService', () => {
         updatedAt: new Date(),
       };
 
+      auth0Verifier.verifyIdToken.mockResolvedValueOnce({
+        sub: 'google-oauth2|999999',
+        email: 'usuario.google@example.com',
+        name: 'Nombre Actualizado Desde Google',
+        picture: 'https://new-avatar.com/new.png',
+      });
+
       (repository.findOne as jest.Mock).mockResolvedValue({ ...existingUser });
       (repository.save as jest.Mock).mockImplementation((u: User) =>
         Promise.resolve(u),
       );
 
       const updateDto: SyncOauthDto = {
+        idToken: 'mock.auth0.id-token-2',
         email: 'usuario.google@example.com',
-        nombre: 'Nombre Actualizado Desde Google',
-        avatar: 'https://new-avatar.com/new.png',
-        providerId: 'google-oauth2|999999',
+        nombre: 'Nombre Local Ignorado',
+        avatar: 'https://ignored.com/old.png',
+        providerId: 'spoofed|000',
       };
 
       const result = await service.syncOauth(updateDto);
@@ -317,6 +341,17 @@ describe('AuthService', () => {
       expect(
         (result.user as unknown as Record<string, unknown>).password_hash,
       ).toBeUndefined();
+    });
+
+    it('rechaza el login OAuth si el token Auth0 es inválido', async () => {
+      auth0Verifier.verifyIdToken.mockRejectedValueOnce(
+        new UnauthorizedException('Firma del token Auth0 inválida.'),
+      );
+
+      await expect(service.syncOauth(dto)).rejects.toThrow(
+        UnauthorizedException,
+      );
+      expect(repository.findOne).not.toHaveBeenCalled();
     });
 
     it('lanza InternalServerErrorException si la persistencia falla', async () => {

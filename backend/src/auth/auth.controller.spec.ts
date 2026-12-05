@@ -96,6 +96,7 @@ describe('AuthController', () => {
 
   it('POST /api/auth/sync-oauth → sincroniza cuenta Google OAuth y devuelve sesión con token', async () => {
     const dto: SyncOauthDto = {
+      idToken: 'mock.auth0.id-token',
       nombre: 'Carlos Gomez',
       email: 'carlos@example.com',
       avatar: 'https://example.com/avatar.jpg',
@@ -164,5 +165,28 @@ describe('AuthController', () => {
     });
     const errors = await validate(dtoValido);
     expect(errors.length).toBe(0);
+  });
+
+  it('RegisterDto rechaza el campo rol para evitar escalamiento de privilegios', async () => {
+    const dtoConRol = plainToInstance(RegisterDto, {
+      nombre: 'Atacante',
+      email: 'atacante@example.com',
+      password: 'Password123!',
+      rol: 'administrador',
+    });
+    const errors = await validate(dtoConRol, {
+      whitelist: true,
+      forbidNonWhitelisted: true,
+    });
+    expect(errors.length).toBeGreaterThan(0);
+  });
+
+  it('SyncOauthDto exige idToken', async () => {
+    const dtoSinToken = plainToInstance(SyncOauthDto, {
+      email: 'carlos@example.com',
+      nombre: 'Carlos',
+    });
+    const errors = await validate(dtoSinToken);
+    expect(errors.length).toBeGreaterThan(0);
   });
 });
