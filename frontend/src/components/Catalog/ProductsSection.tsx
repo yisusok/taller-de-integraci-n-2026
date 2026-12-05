@@ -8,6 +8,7 @@ import {
   catalogApi,
   formatArs,
   messageFromError,
+  resolveMediaUrl,
 } from './api';
 import type { Categoria, InitialVarianteInput, Producto } from './api';
 import './Catalog.css';
@@ -70,6 +71,8 @@ export function ProductsSection({
   const [usoRecomendado, setUsoRecomendado] = useState('');
   const [etiquetasInput, setEtiquetasInput] = useState('');
   const [imagenUrl, setImagenUrl] = useState('');
+  const [imagenes, setImagenes] = useState<string[]>([]);
+  const [uploadingPhotos, setUploadingPhotos] = useState(false);
   const [descripcion, setDescripcion] = useState('');
   const [activo, setActivo] = useState(true);
   const [initialVariants, setInitialVariants] = useState<InitialVarianteInput[]>([]);
@@ -133,6 +136,8 @@ export function ProductsSection({
     setUsoRecomendado('');
     setEtiquetasInput('');
     setImagenUrl('');
+    setImagenes([]);
+    setUploadingPhotos(false);
     setDescripcion('');
     setActivo(true);
     setInitialVariants([]);
@@ -160,6 +165,13 @@ export function ProductsSection({
     setUsoRecomendado(prod.uso_recomendado ?? '');
     setEtiquetasInput((prod.etiquetas ?? []).join(', '));
     setImagenUrl(prod.imagen_url ?? '');
+    setImagenes(
+      prod.imagenes && prod.imagenes.length > 0
+        ? prod.imagenes
+        : prod.imagen_url
+          ? [prod.imagen_url]
+          : [],
+    );
     setDescripcion(prod.descripcion ?? '');
     setActivo(prod.activo ?? true);
     setInitialVariants([]);
@@ -208,6 +220,47 @@ export function ProductsSection({
 
   const parsedPrecio = Number.parseFloat(precio);
   const parsedCosto = Number.parseFloat(costo);
+
+  const handlePhotoUpload = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const remainingSlots = Math.max(0, 5 - imagenes.length);
+    if (remainingSlots === 0) {
+      setFormError('Podés adjuntar hasta 5 imágenes por producto.');
+      return;
+    }
+    const selected = Array.from(files).slice(0, remainingSlots);
+    setFormError(null);
+    setUploadingPhotos(true);
+    try {
+      const { urls } = await catalogApi.uploadProductImages(selected);
+      setImagenes((prev) => {
+        const next = [...prev];
+        for (const url of urls) {
+          if (!next.includes(url) && next.length < 5) {
+            next.push(url);
+          }
+        }
+        return next;
+      });
+      if (!imagenUrl.trim() && urls[0]) {
+        setImagenUrl(urls[0]);
+      }
+    } catch (err) {
+      setFormError(messageFromError(err, 'No se pudieron subir las imágenes seleccionadas.'));
+    } finally {
+      setUploadingPhotos(false);
+    }
+  };
+
+  const handleRemovePhoto = (url: string) => {
+    setImagenes((prev) => {
+      const next = prev.filter((item) => item !== url);
+      if (imagenUrl.trim() === url) {
+        setImagenUrl(next[0] ?? '');
+      }
+      return next;
+    });
+  };
   const hasValidMargin =
     Number.isFinite(parsedPrecio) &&
     Number.isFinite(parsedCosto) &&
@@ -232,6 +285,13 @@ export function ProductsSection({
     }
 
     const etiquetas = parseTagsInput(etiquetasInput);
+    const cleanPrimary = imagenUrl.trim();
+    const mergedImages = [
+      ...(cleanPrimary ? [cleanPrimary] : []),
+      ...imagenes.filter((url) => url.trim() && url.trim() !== cleanPrimary),
+    ].slice(0, 5);
+    const primaryImage = cleanPrimary || mergedImages[0] || '';
+
     setSubmitting(true);
     try {
       if (editingId) {
@@ -245,7 +305,8 @@ export function ProductsSection({
           garantia: garantia.trim(),
           uso_recomendado: usoRecomendado.trim(),
           etiquetas,
-          imagen_url: imagenUrl.trim(),
+          imagen_url: primaryImage,
+          imagenes: mergedImages,
           descripcion: descripcion.trim(),
           activo,
         });
@@ -261,7 +322,8 @@ export function ProductsSection({
           garantia: garantia.trim() || undefined,
           uso_recomendado: usoRecomendado.trim() || undefined,
           etiquetas,
-          imagen_url: imagenUrl.trim() || undefined,
+          imagen_url: primaryImage || undefined,
+          imagenes: mergedImages.length > 0 ? mergedImages : undefined,
           descripcion: descripcion.trim() || undefined,
           activo,
           variantes: initialVariants.length > 0 ? initialVariants : undefined,
@@ -519,17 +581,63 @@ export function ProductsSection({
 
             <div className="admin-field">
               <label htmlFor="prod-imagen" className="admin-field__label">
-                URL de imagen (opcional)
+                URL o ruta de imagen principal (opcional)
               </label>
               <input
                 id="prod-imagen"
                 className="admin-input"
-                type="url"
-                placeholder="https://..."
+                type="text"
+                placeholder="https://... o /uploads/productos/..."
                 value={imagenUrl}
                 onChange={(e) => setImagenUrl(e.target.value)}
               />
             </div>
+          </div>
+
+          <div className="catalog-photos-box">
+            <div className="catalog-photos-box__head">
+              <div>
+                <strong>Fotos del producto (hasta 5 archivos JPG, PNG o WebP)</strong>
+                <p className="admin-panel__helper">
+                  Se almacenan en el servidor y se sincronizan con la galería de la tienda.
+                </p>
+              </div>
+              <label className="admin-btn admin-btn--secondary">
+                {uploadingPhotos ? 'Subiendo…' : '+ Subir fotos'}
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  multiple
+                  hidden
+                  disabled={uploadingPhotos || imagenes.length >= 5}
+                  onChange={(e) => {
+                    void handlePhotoUpload(e.target.files);
+                    e.currentTarget.value = '';
+                  }}
+                />
+              </label>
+            </div>
+
+            {imagenes.length > 0 && (
+              <div className="catalog-photo-grid">
+                {imagenes.map((url) => {
+                  const preview = resolveMediaUrl(url) ?? url;
+                  return (
+                    <div key={url} className="catalog-photo-thumb">
+                      <img src={preview} alt="Vista previa" />
+                      <button
+                        type="button"
+                        className="catalog-photo-thumb__remove"
+                        aria-label="Quitar foto"
+                        onClick={() => handleRemovePhoto(url)}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           <div className="admin-field">

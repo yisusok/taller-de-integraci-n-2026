@@ -1,3 +1,4 @@
+import { resolveMediaUrl } from '../Catalog/api';
 import type { Producto, Variante } from '../Catalog/api';
 import heroSneaker from '../../assets/figma/hero-sneaker.png';
 import sportRunning from '../../assets/figma/sport-running.png';
@@ -218,12 +219,29 @@ const normalizeText = (value: string): string =>
     .trim();
 
 export const getProductImage = (product: Producto, index = 0): string => {
-  const custom = product.imagen_url?.trim();
+  const custom = resolveMediaUrl(product.imagen_url) ?? resolveMediaUrl(product.imagenes?.[0]);
   if (custom) {
     return custom;
   }
   const safeIndex = Math.abs(index) % PRODUCT_FALLBACKS.length;
   return PRODUCT_FALLBACKS[safeIndex];
+};
+
+export const getProductGallery = (product: Producto): string[] => {
+  const candidates = [
+    ...(product.imagen_url ? [product.imagen_url] : []),
+    ...(product.imagenes ?? []),
+  ];
+  const resolved: string[] = [];
+  const seen = new Set<string>();
+  for (const item of candidates) {
+    const url = resolveMediaUrl(item);
+    if (url && !seen.has(url)) {
+      seen.add(url);
+      resolved.push(url);
+    }
+  }
+  return resolved.length > 0 ? resolved : [getProductImage(product)];
 };
 
 export const productMatchesDiscipline = (
