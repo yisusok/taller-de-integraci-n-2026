@@ -74,13 +74,6 @@ describe('ProductosService (CAT-01)', () => {
       ...overrides,
     }) as Producto;
 
-  const mockProductoRepository = {
-    create: jest.fn(),
-    save: jest.fn(),
-    find: jest.fn(),
-    findOne: jest.fn(),
-  };
-
   beforeEach(async () => {
     productoRepo = {
       findOne: jest.fn(),
