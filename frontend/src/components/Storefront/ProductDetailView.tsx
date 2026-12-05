@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { catalogApi, formatArs, messageFromError } from '../Catalog/api';
 import type { Producto, Variante } from '../Catalog/api';
-import { ICONS, getProductImage } from './storefront.types';
+import { ICONS, getProductGallery, getProductImage } from './storefront.types';
 
 interface ProductDetailViewProps {
   productId: string;
@@ -42,6 +42,7 @@ export function ProductDetailView({
     message: string;
   } | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
+  const [activePhotoIndex, setActivePhotoIndex] = useState(0);
 
   const [selectionState, setSelectionState] = useState<{
     productId: string;
@@ -234,6 +235,10 @@ export function ProductDetailView({
 
   const activeFeedback = feedback?.productId === product.id ? feedback : null;
   const cuota = formatArs(Math.round(product.precio / 3));
+  const galleryImages = getProductGallery(product);
+  const safePhotoIdx =
+    activePhotoIndex < galleryImages.length ? activePhotoIndex : 0;
+  const mainPhoto = galleryImages[safePhotoIdx] ?? getProductImage(product);
 
   return (
     <div className="sf-product-detail">
@@ -265,7 +270,7 @@ export function ProductDetailView({
           <div className="sf-detail-left">
             <div className="sf-detail-gallery">
               <img
-                src={getProductImage(product)}
+                src={mainPhoto}
                 alt={product.nombre}
                 className="sf-detail-gallery__img"
               />
@@ -273,6 +278,21 @@ export function ProductDetailView({
                 <span className="sf-stock-pill sf-stock-pill--lg">Sin stock</span>
               )}
             </div>
+
+            {galleryImages.length > 1 && (
+              <div className="sf-detail-thumbs" aria-label="Galería de fotos">
+                {galleryImages.map((src, idx) => (
+                  <button
+                    key={src}
+                    type="button"
+                    className={`sf-detail-thumb ${idx === safePhotoIdx ? 'is-active' : ''}`}
+                    onClick={() => setActivePhotoIndex(idx)}
+                  >
+                    <img src={src} alt={`${product.nombre} vista ${idx + 1}`} />
+                  </button>
+                ))}
+              </div>
+            )}
 
             <div className="sf-specs-card">
               <h2 className="sf-specs-card__title">ESPECIFICACIONES</h2>

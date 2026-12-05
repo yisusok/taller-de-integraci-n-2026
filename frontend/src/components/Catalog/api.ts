@@ -1,4 +1,6 @@
-import { request } from '../Stock/api';
+import { request, resolveMediaUrl } from '../Stock/api';
+
+export { resolveMediaUrl };
 
 export interface Categoria {
   id: string;
@@ -34,6 +36,7 @@ export interface Producto {
   uso_recomendado: string | null;
   etiquetas: string[];
   imagen_url: string | null;
+  imagenes?: string[];
   activo?: boolean;
   categoria_id: string;
   categoria?: Pick<Categoria, 'id' | 'nombre' | 'descripcion'>;
@@ -80,6 +83,7 @@ export interface CreateProductoInput {
   uso_recomendado?: string;
   etiquetas?: string[];
   imagen_url?: string;
+  imagenes?: string[];
   activo?: boolean;
   categoria_id: string;
   variantes?: InitialVarianteInput[];
@@ -96,6 +100,7 @@ export interface UpdateProductoInput {
   uso_recomendado?: string;
   etiquetas?: string[];
   imagen_url?: string;
+  imagenes?: string[];
   activo?: boolean;
   categoria_id?: string;
 }
@@ -232,6 +237,17 @@ export const catalogApi = {
 
   deleteProduct(id: string) {
     return request<void>(`/productos/${id}`, { method: 'DELETE' });
+  },
+
+  uploadProductImages(files: File[]) {
+    const body = new FormData();
+    for (const file of files) {
+      body.append('fotos', file);
+    }
+    return request<{ urls: string[] }>('/productos/imagenes', {
+      method: 'POST',
+      body,
+    });
   },
 
   createVariant(input: CreateVarianteInput) {

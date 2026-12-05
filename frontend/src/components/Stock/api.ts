@@ -87,6 +87,19 @@ const resolveBaseUrl = (): string => {
 
 const BASE_URL = resolveBaseUrl();
 
+export const API_BASE_URL = BASE_URL;
+
+export const API_ORIGIN = BASE_URL.replace(/\/api$/, '');
+
+export const resolveMediaUrl = (path?: string | null): string | null => {
+  const clean = path?.trim();
+  if (!clean) return null;
+  if (clean.startsWith('/uploads/')) {
+    return `${API_ORIGIN}${clean}`;
+  }
+  return clean;
+};
+
 const fallbackMessage = (status: number): string => {
   if (status === 401) {
     return 'Tu sesión no es válida o expiró. Iniciá sesión nuevamente.';
@@ -112,14 +125,16 @@ const messageFromPayload = (payload: unknown): string | null => {
 
 export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = localStorage.getItem('access_token');
+  const isFormData = typeof FormData !== 'undefined' && init.body instanceof FormData;
 
   let response: Response;
   try {
     response = await fetch(`${BASE_URL}${path}`, {
       ...init,
       headers: {
-        'Content-Type': 'application/json',
+        ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(init.headers ?? {}),
       },
     });
   } catch {
