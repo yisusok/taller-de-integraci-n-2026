@@ -17,6 +17,7 @@ import * as crypto from 'crypto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { MailService } from '../mail/mail.service';
+import { Auth0TokenVerifierService } from './auth0-token-verifier.service';
 
 export type PublicUser = Omit<User, 'password_hash'>;
 
@@ -27,6 +28,7 @@ export class AuthService {
     private readonly userRepository: Repository<User>,
     private readonly jwtService: JwtService,
     private readonly mailService: MailService,
+    private readonly auth0Verifier: Auth0TokenVerifierService,
   ) {}
 
   async register(dto: RegisterDto): Promise<PublicUser> {
@@ -44,7 +46,7 @@ export class AuthService {
       nombre: dto.nombre,
       email: dto.email,
       password_hash: passwordHash,
-      rol: dto.rol ?? RolUsuario.CLIENTE,
+      rol: RolUsuario.CLIENTE,
       authProvider: 'local',
     });
 
@@ -112,7 +114,12 @@ export class AuthService {
   async syncOauth(
     dto: SyncOauthDto,
   ): Promise<{ user: PublicUser; access_token: string }> {
-    const emailLimpio = dto.email.trim().toLowerCase();
+    const verified = await this.auth0Verifier.verifyIdToken(dto.idToken);
+    const emailLimpio = verified.email;
+    const resolvedNombre =
+      verified.name || dto.nombre?.trim() || 'Usuario Google';
+    const resolvedAvatar = verified.picture || dto.avatar || null;
+    const resolvedProviderId = verified.sub;
 
     let user = await this.userRepository.findOne({
       where: { email: emailLimpio },
@@ -121,21 +128,19 @@ export class AuthService {
     if (!user) {
       user = this.userRepository.create({
         email: emailLimpio,
-        nombre: dto.nombre,
-        avatar: dto.avatar ?? null,
+        nombre: resolvedNombre,
+        avatar: resolvedAvatar,
         password_hash: null,
         rol: RolUsuario.CLIENTE,
         authProvider: 'google',
-        providerId: dto.providerId ?? null,
+        providerId: resolvedProviderId,
       });
     } else {
-      user.nombre = dto.nombre;
-      if (dto.avatar) {
-        user.avatar = dto.avatar;
+      user.nombre = resolvedNombre;
+      if (resolvedAvatar) {
+        user.avatar = resolvedAvatar;
       }
-      if (dto.providerId) {
-        user.providerId = dto.providerId;
-      }
+      user.providerId = resolvedProviderId;
     }
 
     try {

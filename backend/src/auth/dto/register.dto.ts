@@ -1,14 +1,11 @@
 import {
   IsEmail,
-  IsEnum,
   IsNotEmpty,
-  IsOptional,
   IsString,
   MaxLength,
   MinLength,
 } from 'class-validator';
 import { Transform } from 'class-transformer';
-import { RolUsuario } from '../../users/entities/user.entity';
 
 export class RegisterDto {
   @IsNotEmpty({ message: 'El nombre es obligatorio' })
@@ -33,8 +30,4 @@ export class RegisterDto {
   @MinLength(8, { message: 'La contraseña debe tener al menos 8 caracteres' })
   @MaxLength(72, { message: 'La contraseña no puede exceder 72 caracteres' })
   password!: string;
-
-  @IsOptional()
-  @IsEnum(RolUsuario, { message: 'El rol proporcionado no es válido' })
-  rol?: RolUsuario;
 }

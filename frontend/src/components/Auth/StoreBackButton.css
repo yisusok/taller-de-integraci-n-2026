@@ -1,0 +1,93 @@
+/*
+ * From Uiverse.io by cssbuttons-io - https://uiverse.io/cssbuttons-io/massive-mayfly-74
+ * MIT License, Copyright (c) cssbuttons-io (cssbuttons.io)
+ */
+
+.sf-back-pill-btn {
+  position: relative;
+  display: inline-block;
+  width: 12.2rem;
+  height: auto;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  vertical-align: middle;
+  text-decoration: none;
+  font-size: inherit;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.sf-back-pill-circle {
+  transition: all 0.45s cubic-bezier(0.65, 0, 0.076, 1);
+  position: relative;
+  display: block;
+  margin: 0;
+  width: 2.35rem;
+  height: 2.35rem;
+  background: var(--au-red, #dc0a0a);
+  border-radius: 1.25rem;
+}
+
+.sf-back-pill-icon {
+  transition: all 0.45s cubic-bezier(0.65, 0, 0.076, 1);
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  margin: auto;
+  background: #fff;
+}
+
+.sf-back-pill-arrow {
+  transition: all 0.45s cubic-bezier(0.65, 0, 0.076, 1);
+  left: 0.45rem;
+  width: 0.95rem;
+  height: 0.12rem;
+  background: none;
+}
+
+.sf-back-pill-arrow::before {
+  position: absolute;
+  content: '';
+  top: -0.24rem;
+  right: 0.05rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-top: 0.12rem solid #fff;
+  border-right: 0.12rem solid #fff;
+  transform: rotate(45deg);
+}
+
+.sf-back-pill-text {
+  transition: all 0.45s cubic-bezier(0.65, 0, 0.076, 1);
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 0.62rem 0;
+  margin: 0 0 0 2.25rem;
+  color: #111827;
+  font-family: var(--au-display, 'Outfit', system-ui, sans-serif);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  line-height: 1.45;
+  text-align: center;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.sf-back-pill-btn:hover .sf-back-pill-circle {
+  width: 100%;
+}
+
+.sf-back-pill-btn:hover .sf-back-pill-arrow {
+  background: #fff;
+  transform: translate(0.55rem, 0);
+}
+
+.sf-back-pill-btn:hover .sf-back-pill-text {
+  color: #fff;
+}

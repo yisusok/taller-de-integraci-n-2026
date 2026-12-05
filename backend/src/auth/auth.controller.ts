@@ -31,6 +31,7 @@ export class AuthController {
   @Public()
   @Post('sync-oauth')
   @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 15, ttl: 60000 } })
   syncOauth(@Body() dto: SyncOauthDto) {
     return this.authService.syncOauth(dto);
   }
