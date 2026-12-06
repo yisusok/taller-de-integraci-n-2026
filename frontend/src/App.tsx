@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAuth0 } from '@auth0/auth0-react';
 import './App.css';
 import { AddressBook } from './components/AddressBook/AddressBook';
@@ -14,7 +14,7 @@ import { StockBackoffice } from './components/Stock/StockBackoffice';
 import { catalogApi, messageFromError } from './components/Catalog/api';
 import type { Categoria, Producto, Variante } from './components/Catalog/api';
 import { StoreHeader } from './components/Storefront/StoreHeader';
-import { StoreNavDrawer } from './components/Storefront/StoreNavDrawer';
+import { CatalogDrawer } from './components/Storefront/drawer/CatalogDrawer.tsx';
 import { CartDrawer } from './components/Storefront/CartDrawer';
 import { NewsletterBanner } from './components/Storefront/NewsletterBanner';
 import { StoreFooter } from './components/Storefront/StoreFooter';
@@ -28,6 +28,14 @@ import {
   getDefaultAvailableVariant,
   getProductImage,
 } from './components/Storefront/storefront.types';
+import {
+  areCatalogFiltersEqual,
+  getCatalogPriceBounds,
+  hasCatalogParamsInSearch,
+  parseCatalogFiltersFromSearch,
+  resolveCategoryIdsFromParam,
+  serializeCatalogFiltersToSearch,
+} from './components/Storefront/catalog/catalogFilters.ts';
 import type {
   CartItem,
   CatalogFilters,
@@ -37,13 +45,29 @@ import type {
 
 const getInitialState = () => {
   if (typeof window === 'undefined') {
-    return { view: 'home' as StoreView, token: '' };
+    return {
+      view: 'home' as StoreView,
+      token: '',
+      filters: DEFAULT_CATALOG_FILTERS,
+    };
   }
-  const params = new URLSearchParams(window.location.search);
+  const search = window.location.search;
+  const params = new URLSearchParams(search);
   const token = params.get('token');
+  if (token) {
+    return {
+      view: 'reset-password' as StoreView,
+      token,
+      filters: DEFAULT_CATALOG_FILTERS,
+    };
+  }
+  const isCatalogUrl = hasCatalogParamsInSearch(search);
   return {
-    view: (token ? 'reset-password' : 'home') as StoreView,
-    token: token || '',
+    view: (isCatalogUrl ? 'catalog' : 'home') as StoreView,
+    token: '',
+    filters: isCatalogUrl
+      ? parseCatalogFiltersFromSearch(search)
+      : DEFAULT_CATALOG_FILTERS,
   };
 };
 
@@ -63,9 +87,8 @@ export default function App() {
     null,
   );
 
-  const [filters, setFilters] = useState<CatalogFilters>(
-    DEFAULT_CATALOG_FILTERS,
-  );
+  const [filters, setFilters] = useState<CatalogFilters>(initial.filters);
+  const isApplyingPopstateRef = useRef(false);
   const [homeProducts, setHomeProducts] = useState<Producto[]>([]);
   const [homeLoading, setHomeLoading] = useState(false);
   const [homeError, setHomeError] = useState<string | null>(null);
@@ -136,6 +159,15 @@ export default function App() {
           if (ignore) return;
           setHomeProducts(prods.items);
           setStoreCategories(cats);
+          setFilters((prev) => {
+            if (prev.categoriaIds.length === 0) return prev;
+            const nextIds = resolveCategoryIdsFromParam(
+              prev.categoriaIds,
+              cats,
+            );
+            const next = { ...prev, categoriaIds: nextIds };
+            return areCatalogFiltersEqual(prev, next) ? prev : next;
+          });
         })
         .catch((err: unknown) => {
           if (ignore) return;
@@ -157,16 +189,12 @@ export default function App() {
   useEffect(() => {
     if (activeView !== 'catalog') return;
     let ignore = false;
-    const delay = filters.search ? 160 : 0;
     const timer = setTimeout(() => {
       setStoreLoading(true);
       setStoreError(null);
       catalogApi
         .listProducts({
-          search: filters.search || undefined,
-          categoria_id: filters.categoriaId || undefined,
-          marca: filters.marca || undefined,
-          limit: filters.sportTag ? 100 : storeLimit,
+          limit: Math.max(storeLimit, 100),
         })
         .then((prods) => {
           if (ignore) return;
@@ -182,21 +210,75 @@ export default function App() {
         .finally(() => {
           if (!ignore) setStoreLoading(false);
         });
-    }, delay);
+    }, 0);
 
     return () => {
       ignore = true;
       clearTimeout(timer);
     };
+  }, [activeView, storeLimit, storeReloadNonce]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (isApplyingPopstateRef.current) {
+      isApplyingPopstateRef.current = false;
+      return;
+    }
+    if (activeView === 'reset-password' && resetToken) {
+      return;
+    }
+
+    const activeProducts =
+      storeProducts.length > 0 ? storeProducts : homeProducts;
+    const priceBounds = getCatalogPriceBounds(activeProducts);
+
+    let nextSearch = window.location.search;
+    if (activeView === 'catalog') {
+      nextSearch = serializeCatalogFiltersToSearch(filters, {
+        categories: storeCategories,
+        priceBounds,
+        includeCatalogView: true,
+      });
+    } else if (activeView === 'home') {
+      nextSearch = '';
+    }
+
+    if (nextSearch !== window.location.search) {
+      const nextUrl = `${window.location.pathname}${nextSearch}${window.location.hash}`;
+      window.history.pushState(null, '', nextUrl);
+    }
   }, [
     activeView,
-    filters.search,
-    filters.categoriaId,
-    filters.marca,
-    filters.sportTag,
-    storeLimit,
-    storeReloadNonce,
+    filters,
+    storeCategories,
+    storeProducts,
+    homeProducts,
+    resetToken,
   ]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handlePopState = () => {
+      const search = window.location.search;
+      const params = new URLSearchParams(search);
+      const token = params.get('token');
+      isApplyingPopstateRef.current = true;
+      if (token) {
+        setResetToken(token);
+        setActiveView('reset-password');
+        return;
+      }
+      if (hasCatalogParamsInSearch(search)) {
+        setFilters(parseCatalogFiltersFromSearch(search, storeCategories));
+        setActiveView('catalog');
+      } else {
+        setFilters(DEFAULT_CATALOG_FILTERS);
+        setActiveView('home');
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [storeCategories]);
 
   useEffect(() => {
     if (!isAuthenticated || !user?.email) return;
@@ -284,12 +366,11 @@ export default function App() {
     navigateTo('catalog');
   };
 
-  const handleSelectDiscipline = (tag: string, label: string) => {
+  const handleSelectDiscipline = (tag: string, _label: string) => {
     setStoreLimit(24);
     setFilters({
       ...DEFAULT_CATALOG_FILTERS,
-      sportTag: tag,
-      sportLabel: label,
+      sportTags: tag ? [tag] : [],
     });
     navigateTo('catalog');
   };
@@ -298,7 +379,7 @@ export default function App() {
     setStoreLimit(24);
     setFilters({
       ...DEFAULT_CATALOG_FILTERS,
-      marca: brand,
+      marcas: brand ? [brand] : [],
     });
     navigateTo('catalog');
   };
@@ -310,7 +391,7 @@ export default function App() {
     setStoreLimit(24);
     setFilters({
       ...DEFAULT_CATALOG_FILTERS,
-      categoriaId: comboCategory?.id || '',
+      categoriaIds: comboCategory ? [comboCategory.id] : [],
       search: comboCategory ? '' : 'combo',
     });
     navigateTo('catalog');
@@ -570,8 +651,8 @@ export default function App() {
         favoritesCount={favorites.length}
         activeUser={activeUser}
         activeView={activeView}
+        menuOpen={navDrawerOpen}
         onNavigate={navigateTo}
-        onSelectDiscipline={handleSelectDiscipline}
         onOpenMenu={() => setNavDrawerOpen(true)}
         onOpenCart={handleOpenCart}
         onOpenFavorites={handleOpenFavorites}
@@ -622,6 +703,10 @@ export default function App() {
               setStoreLimit(24);
               setFilters((prev) => ({ ...prev, ...patch }));
             }}
+            onReplaceFilters={(nextFilters) => {
+              setStoreLimit(24);
+              setFilters(nextFilters);
+            }}
             onResetFilters={() => {
               setStoreLimit(24);
               setFilters(DEFAULT_CATALOG_FILTERS);
@@ -644,7 +729,10 @@ export default function App() {
             onAddToCart={handleAddToCart}
             onFilterByCategory={(categoriaId) => {
               setStoreLimit(24);
-              setFilters({ ...DEFAULT_CATALOG_FILTERS, categoriaId });
+              setFilters({
+                ...DEFAULT_CATALOG_FILTERS,
+                categoriaIds: categoriaId ? [categoriaId] : [],
+              });
               navigateTo('catalog');
             }}
             onFilterByTag={(tag) => {
@@ -838,11 +926,21 @@ export default function App() {
         onLogout={handleLogout}
       />
 
-      <StoreNavDrawer
+      <CatalogDrawer
         open={navDrawerOpen}
         onClose={() => setNavDrawerOpen(false)}
         activeUser={activeUser}
+        categories={storeCategories}
+        products={allKnownProducts}
         favoritesCount={favorites.length}
+        onSelectCategory={(categoriaId) => {
+          setStoreLimit(24);
+          setFilters({
+            ...DEFAULT_CATALOG_FILTERS,
+            categoriaIds: categoriaId ? [categoriaId] : [],
+          });
+          navigateTo('catalog');
+        }}
         onSelectDiscipline={handleSelectDiscipline}
         onOpenCatalog={handleOpenCatalogWithReset}
         onOpenCombos={handleOpenCombos}

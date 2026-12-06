@@ -10,8 +10,8 @@ interface StoreHeaderProps {
   favoritesCount: number;
   activeUser: UserSession | null;
   activeView: StoreView;
+  menuOpen?: boolean;
   onNavigate: (view: StoreView) => void;
-  onSelectDiscipline: (tag: string, label: string) => void;
   onOpenMenu: () => void;
   onOpenCart: () => void;
   onOpenFavorites: () => void;
@@ -27,8 +27,8 @@ export function StoreHeader({
   favoritesCount,
   activeUser,
   activeView,
+  menuOpen = false,
   onNavigate,
-  onSelectDiscipline,
   onOpenMenu,
   onOpenCart,
   onOpenFavorites,
@@ -55,15 +55,21 @@ export function StoreHeader({
           <div className="sf-nav-left">
             <button
               type="button"
-              className="sf-icon-btn sf-menu-toggle"
+              className={`sf-icon-btn sf-menu-toggle ${
+                activeView === 'catalog' ? 'is-active' : ''
+              }`}
               onClick={onOpenMenu}
-              aria-label="Abrir menú de navegación"
+              aria-label="Abrir menú de catálogo y categorías"
+              aria-haspopup="dialog"
+              aria-expanded={menuOpen}
+              title="Catálogo y categorías"
             >
               <span className="sf-hamburger" aria-hidden="true">
                 <span />
                 <span />
                 <span />
               </span>
+              <span className="sf-menu-toggle__label">Catálogo</span>
             </button>
 
             <button
@@ -76,59 +82,10 @@ export function StoreHeader({
             </button>
           </div>
 
-          <nav className="sf-desktop-links" aria-label="Navegación principal">
-            <button
-              type="button"
-              className={`sf-nav-link ${activeView === 'home' ? 'is-active' : ''}`}
-              onClick={() => onNavigate('home')}
-            >
-              Inicio
-            </button>
-            <button
-              type="button"
-              className={`sf-nav-link ${activeView === 'catalog' ? 'is-active' : ''}`}
-              onClick={() => onNavigate('catalog')}
-            >
-              Catálogo
-            </button>
-            <button
-              type="button"
-              className={`sf-nav-link ${activeView === 'sports' ? 'is-active' : ''}`}
-              onClick={() => onNavigate('sports')}
-            >
-              Deportes
-            </button>
-            <button
-              type="button"
-              className="sf-nav-link sf-nav-link--muted"
-              onClick={() => onSelectDiscipline('running', 'Running')}
-            >
-              Running
-            </button>
-            <button
-              type="button"
-              className="sf-nav-link sf-nav-link--muted"
-              onClick={() => onSelectDiscipline('futbol', 'Fútbol')}
-            >
-              Fútbol
-            </button>
-            <button
-              type="button"
-              className="sf-nav-link sf-nav-link--muted"
-              onClick={() => onSelectDiscipline('basquet', 'Básquet')}
-            >
-              Básquet
-            </button>
-            <button
-              type="button"
-              className="sf-nav-link sf-nav-link--muted"
-              onClick={() => onSelectDiscipline('urbano', 'Lifestyle / Urbano')}
-            >
-              Urbanas
-            </button>
-          </nav>
-
-          <form className="sf-search-form sf-search-form--desktop" onSubmit={handleFormSubmit}>
+          <form
+            className="sf-search-form sf-search-form--desktop"
+            onSubmit={handleFormSubmit}
+          >
             <img src={ICONS.search} alt="" aria-hidden="true" className="sf-icon" />
             <input
               type="search"
@@ -164,25 +121,35 @@ export function StoreHeader({
 
             <button
               type="button"
-              className={`sf-icon-btn sf-account-btn ${activeView === 'account' || activeView === 'login' ? 'is-active' : ''}`}
+              className={`sf-icon-btn sf-account-btn ${
+                activeView === 'account' || activeView === 'login'
+                  ? 'is-active'
+                  : ''
+              }`}
               onClick={onOpenAccount}
               aria-label={activeUser ? `Mi cuenta (${firstName})` : 'Iniciar sesión'}
               title={activeUser ? activeUser.nombre : 'Iniciar sesión o crear cuenta'}
             >
               <img src={ICONS.user} alt="" aria-hidden="true" className="sf-icon" />
-              {activeUser && <span className="sf-user-status-dot" aria-hidden="true" />}
+              {activeUser && (
+                <span className="sf-user-status-dot" aria-hidden="true" />
+              )}
               {firstName && <span className="sf-account-name">{firstName}</span>}
             </button>
 
             <button
               type="button"
-              className={`sf-icon-btn ${activeView === 'favorites' ? 'is-active' : ''}`}
+              className={`sf-icon-btn ${
+                activeView === 'favorites' ? 'is-active' : ''
+              }`}
               onClick={onOpenFavorites}
               aria-label={`Favoritos (${favoritesCount})`}
               title="Mis favoritos"
             >
               <img src={ICONS.heart} alt="" aria-hidden="true" className="sf-icon" />
-              {favoritesCount > 0 && <span className="sf-badge">{favoritesCount}</span>}
+              {favoritesCount > 0 && (
+                <span className="sf-badge">{favoritesCount}</span>
+              )}
             </button>
 
             <button
@@ -193,12 +160,17 @@ export function StoreHeader({
               title="Ver carrito"
             >
               <img src={ICONS.cart} alt="" aria-hidden="true" className="sf-icon" />
-              {cartCount > 0 && <span className="sf-badge sf-badge--red">{cartCount}</span>}
+              {cartCount > 0 && (
+                <span className="sf-badge sf-badge--red">{cartCount}</span>
+              )}
             </button>
           </div>
         </div>
 
-        <form className="sf-search-form sf-search-form--mobile" onSubmit={handleFormSubmit}>
+        <form
+          className="sf-search-form sf-search-form--mobile"
+          onSubmit={handleFormSubmit}
+        >
           <img src={ICONS.search} alt="" aria-hidden="true" className="sf-icon" />
           <input
             type="search"

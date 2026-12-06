@@ -1,5 +1,11 @@
 import { resolveMediaUrl } from '../Catalog/api';
 import type { Producto, Variante } from '../Catalog/api';
+import {
+  DEFAULT_CATALOG_FILTERS,
+  filterAndSortProducts,
+  productMatchesDiscipline,
+} from './catalog/catalogFilters.ts';
+import type { CatalogFilters, SortOption } from './catalog/catalogFilters.ts';
 import heroSneaker from '../../assets/figma/hero-sneaker.png';
 import sportRunning from '../../assets/figma/sport-running.png';
 import sportFutbol from '../../assets/figma/sport-futbol.png';
@@ -51,22 +57,12 @@ export type StoreView =
   | 'account'
   | 'backoffice';
 
-export type PriceRangeFilter = 'all' | 'under-80k' | '80k-140k' | 'over-140k';
-
-export type SortOption = 'featured' | 'price-asc' | 'price-desc' | 'newest';
-
-export interface CatalogFilters {
-  search: string;
-  categoriaId: string;
-  sportTag: string;
-  sportLabel: string;
-  marca: string;
-  talle: string;
-  color: string;
-  priceRange: PriceRangeFilter;
-  sort: SortOption;
-  onlyInStock: boolean;
-}
+export {
+  DEFAULT_CATALOG_FILTERS,
+  filterAndSortProducts,
+  productMatchesDiscipline,
+};
+export type { CatalogFilters, SortOption };
 
 export interface CartItem {
   key: string;
@@ -95,19 +91,6 @@ export interface BrandTile {
   name: string;
   image: string;
 }
-
-export const DEFAULT_CATALOG_FILTERS: CatalogFilters = {
-  search: '',
-  categoriaId: '',
-  sportTag: '',
-  sportLabel: '',
-  marca: '',
-  talle: '',
-  color: '',
-  priceRange: 'all',
-  sort: 'featured',
-  onlyInStock: false,
-};
 
 export const HERO_FALLBACK_IMAGE = heroSneaker;
 
@@ -202,22 +185,6 @@ export const BRAND_TILES: BrandTile[] = [
   { name: 'Asics', image: brand6 },
 ];
 
-const DISCIPLINE_KEYWORDS: Record<string, string[]> = {
-  running: ['running', 'run', 'correr', 'maraton'],
-  futbol: ['futbol', 'botin', 'mercurial', 'salomon', 'papi'],
-  basquet: ['basquet', 'basket', 'basketball'],
-  tenis: ['tenis', 'padel', 'paddle', 'tennis'],
-  training: ['training', 'gym', 'gimnasio', 'entrenamiento', 'fitness', 'crossfit'],
-  urbano: ['urbano', 'urbana', 'urbanas', 'casual', 'casuales', 'lifestyle', 'diario'],
-};
-
-const normalizeText = (value: string): string =>
-  value
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .trim();
-
 export const getProductImage = (product: Producto, index = 0): string => {
   const custom = resolveMediaUrl(product.imagen_url) ?? resolveMediaUrl(product.imagenes?.[0]);
   if (custom) {
@@ -244,25 +211,6 @@ export const getProductGallery = (product: Producto): string[] => {
   return resolved.length > 0 ? resolved : [getProductImage(product)];
 };
 
-export const productMatchesDiscipline = (
-  product: Producto,
-  tag: string,
-): boolean => {
-  const normalizedTag = normalizeText(tag);
-  if (!normalizedTag) {
-    return true;
-  }
-  const keywords = DISCIPLINE_KEYWORDS[normalizedTag] ?? [normalizedTag];
-  const fields = [
-    ...product.etiquetas,
-    product.uso_recomendado ?? '',
-    product.categoria?.nombre ?? '',
-    product.nombre,
-  ].map(normalizeText);
-
-  return fields.some((field) => keywords.some((kw) => field.includes(kw)));
-};
-
 export const getDefaultAvailableVariant = (
   product: Producto,
 ): Variante | undefined => {
@@ -273,79 +221,4 @@ export const getDefaultAvailableVariant = (
     product.variantes.find((variant) => variant.stock_actual > 0) ??
     product.variantes[0]
   );
-};
-
-export const filterAndSortProducts = (
-  products: Producto[],
-  filters: Pick<
-    CatalogFilters,
-    'talle' | 'color' | 'priceRange' | 'sort' | 'onlyInStock'
-  >,
-): Producto[] => {
-  const talleFilter = filters.talle.trim().toLowerCase();
-  const colorFilter = filters.color.trim().toLowerCase();
-
-  const filtered = products.filter((product) => {
-    if (filters.onlyInStock && product.stock_total <= 0) {
-      return false;
-    }
-
-    if (talleFilter) {
-      const hasTalle = product.variantes.some(
-        (variant) =>
-          variant.talle.trim().toLowerCase() === talleFilter &&
-          (!filters.onlyInStock || variant.stock_actual > 0),
-      );
-      if (!hasTalle) {
-        return false;
-      }
-    }
-
-    if (colorFilter) {
-      const hasColor = product.variantes.some(
-        (variant) =>
-          variant.color.trim().toLowerCase() === colorFilter &&
-          (!filters.onlyInStock || variant.stock_actual > 0),
-      );
-      if (!hasColor) {
-        return false;
-      }
-    }
-
-    if (filters.priceRange === 'under-80k' && product.precio >= 80000) {
-      return false;
-    }
-    if (
-      filters.priceRange === '80k-140k' &&
-      (product.precio < 80000 || product.precio > 140000)
-    ) {
-      return false;
-    }
-    if (filters.priceRange === 'over-140k' && product.precio <= 140000) {
-      return false;
-    }
-
-    return true;
-  });
-
-  const sorted = [...filtered];
-
-  if (filters.sort === 'price-asc') {
-    sorted.sort((a, b) => a.precio - b.precio);
-  } else if (filters.sort === 'price-desc') {
-    sorted.sort((a, b) => b.precio - a.precio);
-  } else if (filters.sort === 'newest') {
-    sorted.sort(
-      (a, b) =>
-        new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
-    );
-  } else {
-    sorted.sort((a, b) => {
-      const aStock = a.stock_total > 0 ? 1 : 0;
-      const bStock = b.stock_total > 0 ? 1 : 0;
-      return bStock - aStock;
-    });
-  }
-
-  return sorted;
 };
