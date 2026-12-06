@@ -9,7 +9,11 @@ interface ProductDetailViewProps {
   favorites: string[];
   onBack: () => void;
   onToggleFavorite: (productId: string) => void;
-  onAddToCart: (product: Producto, variant: Variante, quantity: number) => boolean;
+  onAddToCart: (
+    product: Producto,
+    variant: Variante,
+    quantity: number,
+  ) => Promise<boolean> | boolean;
   onFilterByCategory: (categoriaId: string) => void;
   onFilterByTag: (tag: string) => void;
 }
@@ -55,6 +59,8 @@ export function ProductDetailView({
     color: '',
     quantity: 1,
   });
+
+  const [addingToCart, setAddingToCart] = useState(false);
 
   const [feedback, setFeedback] = useState<{
     productId: string;
@@ -213,7 +219,7 @@ export function ProductDetailView({
     });
   };
 
-  const handleAddClick = () => {
+  const handleAddClick = async () => {
     if (!chosenVariant || chosenVariant.stock_actual <= 0) {
       setFeedback({
         productId: product.id,
@@ -223,13 +229,18 @@ export function ProductDetailView({
       return;
     }
 
-    const added = onAddToCart(product, chosenVariant, safeQuantity);
-    if (added) {
-      setFeedback({
-        productId: product.id,
-        type: 'ok',
-        text: `Agregaste ${safeQuantity} × ${product.nombre} (Talle ${chosenVariant.talle} · ${chosenVariant.color}) al carrito.`,
-      });
+    setAddingToCart(true);
+    try {
+      const added = await onAddToCart(product, chosenVariant, safeQuantity);
+      if (added) {
+        setFeedback({
+          productId: product.id,
+          type: 'ok',
+          text: `Agregaste ${safeQuantity} × ${product.nombre} (Talle ${chosenVariant.talle} · ${chosenVariant.color}) al carrito.`,
+        });
+      }
+    } finally {
+      setAddingToCart(false);
     }
   };
 
@@ -502,7 +513,12 @@ export function ProductDetailView({
               <button
                 type="button"
                 className="sf-btn sf-btn--primary sf-btn--block sf-btn--lg"
-                disabled={outOfStock || !chosenVariant || chosenVariant.stock_actual <= 0}
+                disabled={
+                  addingToCart ||
+                  outOfStock ||
+                  !chosenVariant ||
+                  chosenVariant.stock_actual <= 0
+                }
                 onClick={handleAddClick}
               >
                 {outOfStock

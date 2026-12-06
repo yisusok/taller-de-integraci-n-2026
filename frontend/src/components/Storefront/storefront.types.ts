@@ -80,6 +80,8 @@ export interface CartItem {
   color: string;
   quantity: number;
   maxStock: number;
+  activo?: boolean;
+  disponible?: boolean;
 }
 
 export interface SportDiscipline {

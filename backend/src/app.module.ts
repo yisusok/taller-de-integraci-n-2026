@@ -16,6 +16,7 @@ import { AddressesModule } from './addresses/addresses.module';
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
 import { RolesGuard } from './auth/guards/roles.guard';
 import { ProveedoresModule } from './proveedores/proveedores.module';
+import { CartModule } from './cart/cart.module';
 import { PgExceptionFilter } from './common/filters/pg-exception.filter';
 
 @Module({
@@ -52,6 +53,7 @@ import { PgExceptionFilter } from './common/filters/pg-exception.filter';
     StockModule,
     AddressesModule,
     ProveedoresModule,
+    CartModule,
   ],
   controllers: [AppController],
   providers: [

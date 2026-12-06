@@ -14,7 +14,11 @@ interface FavoritesViewProps {
   activeUser: UserSession | null;
   onToggleFavorite: (productId: string) => void;
   onOpenProduct: (productId: string) => void;
-  onAddToCart: (product: Producto, variant: Variante, quantity: number) => boolean;
+  onAddToCart: (
+    product: Producto,
+    variant: Variante,
+    quantity: number,
+  ) => Promise<boolean> | boolean;
   onNavigate: (view: StoreView) => void;
   onOpenCatalog: () => void;
   onOpenBackoffice: () => void;
@@ -200,7 +204,7 @@ export function FavoritesView({
                         disabled={outOfStock}
                         onClick={() => {
                           if (chosenVariant) {
-                            onAddToCart(prod, chosenVariant, 1);
+                            void onAddToCart(prod, chosenVariant, 1);
                           }
                         }}
                       >

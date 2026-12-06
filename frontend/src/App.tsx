@@ -16,6 +16,11 @@ import type { Categoria, Producto, Variante } from './components/Catalog/api';
 import { StoreHeader } from './components/Storefront/StoreHeader';
 import { StoreNavDrawer } from './components/Storefront/StoreNavDrawer';
 import { CartDrawer } from './components/Storefront/CartDrawer';
+import {
+  cartApi,
+  mapCartViewToItems,
+  type CartStockIssue,
+} from './components/Storefront/cart.api';
 import { NewsletterBanner } from './components/Storefront/NewsletterBanner';
 import { StoreFooter } from './components/Storefront/StoreFooter';
 import { HomeView } from './components/Storefront/HomeView';
@@ -26,7 +31,6 @@ import { FavoritesView } from './components/Storefront/FavoritesView';
 import {
   DEFAULT_CATALOG_FILTERS,
   getDefaultAvailableVariant,
-  getProductImage,
 } from './components/Storefront/storefront.types';
 import type {
   CartItem,
@@ -81,6 +85,14 @@ export default function App() {
   const [navDrawerOpen, setNavDrawerOpen] = useState(false);
   const [cartDrawerOpen, setCartDrawerOpen] = useState(false);
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
+  const [cartLoading, setCartLoading] = useState(false);
+  const [cartSyncing, setCartSyncing] = useState(false);
+  const [cartValidationIssues, setCartValidationIssues] = useState<
+    CartStockIssue[]
+  >([]);
+  const [cartValidationMessage, setCartValidationMessage] = useState<
+    string | null
+  >(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const [localUser, setLocalUser] = useState<UserSession | null>(() => {
@@ -238,6 +250,35 @@ export default function App() {
     };
   }, [isAuthenticated, user, localUser?.email, getIdTokenClaims]);
 
+  const hasBackendSession = Boolean(activeUser && getStoredToken());
+
+  useEffect(() => {
+    if (!hasBackendSession) return;
+    let ignore = false;
+    const timer = setTimeout(() => {
+      setCartLoading(true);
+      cartApi
+        .getCart()
+        .then((cart) => {
+          if (ignore) return;
+          setCartItems(mapCartViewToItems(cart));
+        })
+        .catch((err: unknown) => {
+          if (!ignore) {
+            console.error('Error al cargar el carrito persistido:', err);
+          }
+        })
+        .finally(() => {
+          if (!ignore) setCartLoading(false);
+        });
+    }, 0);
+
+    return () => {
+      ignore = true;
+      clearTimeout(timer);
+    };
+  }, [hasBackendSession, localUser?.id]);
+
   useEffect(() => {
     if (!toastMessage) return;
     const timer = setTimeout(() => setToastMessage(null), 3200);
@@ -344,11 +385,11 @@ export default function App() {
     });
   };
 
-  const handleAddToCart = (
+  const handleAddToCart = async (
     product: Producto,
     variant: Variante,
     quantity: number,
-  ): boolean => {
+  ): Promise<boolean> => {
     if (
       !requireAuth(
         'Debes iniciar sesión para agregar productos al carrito.',
@@ -362,37 +403,25 @@ export default function App() {
       return false;
     }
 
-    const key = variant.id;
-    setCartItems((prev) => {
-      const existing = prev.find((item) => item.key === key);
-      if (existing) {
-        const nextQty = Math.min(existing.quantity + quantity, variant.stock_actual);
-        return prev.map((item) =>
-          item.key === key
-            ? { ...item, quantity: nextQty, maxStock: variant.stock_actual }
-            : item,
-        );
-      }
-      return [
-        ...prev,
-        {
-          key,
-          productId: product.id,
-          variantId: variant.id,
-          nombre: product.nombre,
-          marca: product.marca,
-          imagenUrl: getProductImage(product),
-          precio: product.precio,
-          talle: variant.talle,
-          color: variant.color,
-          quantity: Math.min(Math.max(1, quantity), variant.stock_actual),
-          maxStock: variant.stock_actual,
-        },
-      ];
-    });
-
-    setToastMessage(`Agregado al carrito: ${product.nombre}`);
-    return true;
+    setCartSyncing(true);
+    try {
+      const updated = await cartApi.addItem(
+        variant.id,
+        Math.max(1, Math.floor(quantity)),
+      );
+      setCartItems(mapCartViewToItems(updated));
+      setCartValidationIssues([]);
+      setCartValidationMessage(null);
+      setToastMessage(`Agregado al carrito: ${product.nombre}`);
+      return true;
+    } catch (err: unknown) {
+      setToastMessage(
+        messageFromError(err, 'No se pudo agregar el producto al carrito.'),
+      );
+      return false;
+    } finally {
+      setCartSyncing(false);
+    }
   };
 
   const handleQuickAddToCart = (product: Producto) => {
@@ -405,7 +434,7 @@ export default function App() {
     }
 
     if (product.variantes.length === 1 && product.variantes[0].stock_actual > 0) {
-      handleAddToCart(product, product.variantes[0], 1);
+      void handleAddToCart(product, product.variantes[0], 1);
       return;
     }
 
@@ -423,28 +452,111 @@ export default function App() {
     handleOpenProduct(product.id);
   };
 
-  const handleUpdateCartQuantity = (key: string, nextQty: number) => {
-    setCartItems((prev) =>
-      prev.map((item) =>
-        item.key === key
-          ? {
-              ...item,
-              quantity: Math.min(Math.max(1, nextQty), item.maxStock),
-            }
-          : item,
-      ),
-    );
+  const handleUpdateCartQuantity = async (key: string, nextQty: number) => {
+    const safeQty = Math.max(1, Math.floor(nextQty));
+    setCartSyncing(true);
+    try {
+      const updated = await cartApi.updateItemQuantity(key, safeQty);
+      setCartItems(mapCartViewToItems(updated));
+      setCartValidationIssues([]);
+      setCartValidationMessage(null);
+    } catch (err: unknown) {
+      setToastMessage(
+        messageFromError(err, 'No se pudo actualizar la cantidad.'),
+      );
+      try {
+        const refreshed = await cartApi.getCart();
+        setCartItems(mapCartViewToItems(refreshed));
+      } catch {
+        // Mantiene estado visible si falla el refresco
+      }
+    } finally {
+      setCartSyncing(false);
+    }
   };
 
-  const handleRemoveCartItem = (key: string) => {
-    setCartItems((prev) => prev.filter((item) => item.key !== key));
+  const handleRemoveCartItem = async (key: string) => {
+    setCartSyncing(true);
+    try {
+      const updated = await cartApi.removeItem(key);
+      setCartItems(mapCartViewToItems(updated));
+      setCartValidationIssues([]);
+      setCartValidationMessage(null);
+    } catch (err: unknown) {
+      setToastMessage(
+        messageFromError(err, 'No se pudo quitar el producto del carrito.'),
+      );
+    } finally {
+      setCartSyncing(false);
+    }
+  };
+
+  const handleClearCart = async () => {
+    setCartSyncing(true);
+    try {
+      const updated = await cartApi.clearCart();
+      setCartItems(mapCartViewToItems(updated));
+      setCartValidationIssues([]);
+      setCartValidationMessage(null);
+      setToastMessage('Carrito vaciado.');
+    } catch (err: unknown) {
+      setToastMessage(
+        messageFromError(err, 'No se pudo vaciar el carrito.'),
+      );
+    } finally {
+      setCartSyncing(false);
+    }
+  };
+
+  const handleValidateCheckout = async () => {
+    setCartSyncing(true);
+    try {
+      const res = await cartApi.validateCart();
+      setCartItems(mapCartViewToItems(res.cart));
+      setCartValidationIssues(res.issues);
+      if (res.empty) {
+        setCartValidationMessage('Tu carrito está vacío.');
+      } else if (res.valid) {
+        setCartValidationMessage(
+          'Existencias verificadas en el servidor. Carrito listo para checkout.',
+        );
+      } else {
+        setCartValidationMessage(
+          'Hay ítems sin stock suficiente. Revisá el detalle abajo antes de continuar.',
+        );
+      }
+    } catch (err: unknown) {
+      setToastMessage(
+        messageFromError(err, 'No se pudieron validar las existencias.'),
+      );
+    } finally {
+      setCartSyncing(false);
+    }
   };
 
   const handleOpenCart = () => {
     if (!requireAuth('Debes iniciar sesión para acceder al carrito.')) {
       return;
     }
+    setCartValidationIssues([]);
+    setCartValidationMessage(null);
     setCartDrawerOpen(true);
+    if (getStoredToken()) {
+      setCartLoading(true);
+      cartApi
+        .getCart()
+        .then((cart) => {
+          setCartItems(mapCartViewToItems(cart));
+        })
+        .catch((err: unknown) => {
+          setToastMessage(
+            messageFromError(err, 'No se pudo sincronizar el carrito.'),
+          );
+        })
+        .finally(() => {
+          setCartLoading(false);
+        });
+    }
   };
 
   const handleOpenFavorites = () => {
@@ -466,6 +578,8 @@ export default function App() {
   const handleLogout = () => {
     setLocalUser(null);
     setCartItems([]);
+    setCartValidationIssues([]);
+    setCartValidationMessage(null);
     setCartDrawerOpen(false);
     clearStoredSession();
     if (isAuthenticated) {
@@ -843,9 +957,15 @@ export default function App() {
       <CartDrawer
         open={cartDrawerOpen}
         items={cartItems}
+        loading={cartLoading}
+        syncing={cartSyncing}
+        validationIssues={cartValidationIssues}
+        validationMessage={cartValidationMessage}
         onClose={() => setCartDrawerOpen(false)}
         onUpdateQuantity={handleUpdateCartQuantity}
         onRemoveItem={handleRemoveCartItem}
+        onClearCart={handleClearCart}
+        onValidateCheckout={handleValidateCheckout}
         onContinueShopping={handleOpenCatalogWithReset}
       />
 
