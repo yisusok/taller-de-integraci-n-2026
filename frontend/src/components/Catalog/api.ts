@@ -180,7 +180,7 @@ const buildProductQuery = (filters: AdminProductFilters): string => {
 
 export const catalogApi = {
   listCategories() {
-    return request<Categoria[]>('/categorias');
+    return request<Categoria[]>('/categorias', { skipAuth: true });
   },
 
   listAdminCategories() {
@@ -208,6 +208,7 @@ export const catalogApi = {
   listProducts(filters: ProductFilters = {}) {
     return request<PaginatedResult<Producto>>(
       `/productos${buildProductQuery(filters)}`,
+      { skipAuth: true },
     );
   },
 
@@ -218,7 +219,7 @@ export const catalogApi = {
   },
 
   getProduct(id: string) {
-    return request<Producto>(`/productos/${id}`);
+    return request<Producto>(`/productos/${id}`, { skipAuth: true });
   },
 
   createProduct(input: CreateProductoInput) {

@@ -1,8 +1,19 @@
-import { ExecutionContext, ForbiddenException } from '@nestjs/common';
-import { Reflector } from '@nestjs/core';
+import {
+  ExecutionContext,
+  ForbiddenException,
+  INestApplication,
+} from '@nestjs/common';
+import { APP_GUARD, Reflector } from '@nestjs/core';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import { App } from 'supertest/types';
 import { RolesGuard } from './roles.guard';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { RolUsuario } from '../../users/entities/user.entity';
+import { ProductosController } from '../../productos/productos.controller';
+import { ProductosService } from '../../productos/productos.service';
+import { CategoriasController } from '../../categorias/categorias.controller';
+import { CategoriasService } from '../../categorias/categorias.service';
 
 interface MockUser {
   id?: string;
@@ -102,6 +113,62 @@ describe('Guards de Control de Acceso y Middleware (AUTH-5)', () => {
       const context = createMockContext(undefined);
 
       expect(() => rolesGuard.canActivate(context)).toThrow(ForbiddenException);
+    });
+  });
+
+  describe('Acceso público HTTP para visitantes sin sesión', () => {
+    let app: INestApplication<App>;
+
+    beforeEach(async () => {
+      const moduleRef = await Test.createTestingModule({
+        controllers: [ProductosController, CategoriasController],
+        providers: [
+          { provide: APP_GUARD, useClass: JwtAuthGuard },
+          { provide: APP_GUARD, useClass: RolesGuard },
+          {
+            provide: ProductosService,
+            useValue: {
+              findAllPublic: jest.fn().mockResolvedValue({
+                items: [],
+                total: 0,
+                limit: 24,
+                offset: 0,
+              }),
+              findAllAdmin: jest.fn(),
+            },
+          },
+          {
+            provide: CategoriasService,
+            useValue: {
+              findAll: jest.fn().mockResolvedValue([]),
+            },
+          },
+        ],
+      }).compile();
+
+      app = moduleRef.createNestApplication();
+      await app.init();
+    });
+
+    afterEach(async () => {
+      await app.close();
+    });
+
+    it('permite GET /productos y GET /categorias a visitantes sin token JWT', async () => {
+      await request(app.getHttpServer()).get('/productos').expect(200);
+      await request(app.getHttpServer()).get('/categorias').expect(200);
+    });
+
+    it('permite rutas públicas incluso si llega un Authorization inválido en el navegador', async () => {
+      await request(app.getHttpServer())
+        .get('/productos')
+        .set('Authorization', 'Bearer token-expirado-o-invalido')
+        .expect(200);
+    });
+
+    it('bloquea rutas administrativas cuando no hay usuario autenticado', async () => {
+      await request(app.getHttpServer()).get('/productos/admin').expect(403);
+      await request(app.getHttpServer()).get('/categorias/admin').expect(403);
     });
   });
 });

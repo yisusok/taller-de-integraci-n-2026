@@ -10,6 +10,7 @@ import {
   persistSession,
   readStoredSession,
 } from './components/Auth/auth.api';
+import { ApiError } from './components/Stock/api';
 import { StockBackoffice } from './components/Stock/StockBackoffice';
 import { catalogApi, messageFromError } from './components/Catalog/api';
 import type { Categoria, Producto, Variante } from './components/Catalog/api';
@@ -238,6 +239,43 @@ export default function App() {
     };
   }, [isAuthenticated, user, localUser?.email, getIdTokenClaims]);
 
+<<<<<<< Updated upstream
+=======
+  const hasBackendSession = Boolean(activeUser && getStoredToken());
+
+  useEffect(() => {
+    if (!hasBackendSession) return;
+    let ignore = false;
+    const timer = setTimeout(() => {
+      setCartLoading(true);
+      cartApi
+        .getCart()
+        .then((cart) => {
+          if (ignore) return;
+          setCartItems(mapCartViewToItems(cart));
+        })
+        .catch((err: unknown) => {
+          if (ignore) return;
+          if (err instanceof ApiError && err.status === 401) {
+            clearStoredSession();
+            setLocalUser(null);
+            setCartItems([]);
+            return;
+          }
+          console.error('Error al cargar el carrito persistido:', err);
+        })
+        .finally(() => {
+          if (!ignore) setCartLoading(false);
+        });
+    }, 0);
+
+    return () => {
+      ignore = true;
+      clearTimeout(timer);
+    };
+  }, [hasBackendSession, localUser?.id]);
+
+>>>>>>> Stashed changes
   useEffect(() => {
     if (!toastMessage) return;
     const timer = setTimeout(() => setToastMessage(null), 3200);

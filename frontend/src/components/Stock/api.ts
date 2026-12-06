@@ -100,9 +100,21 @@ export const resolveMediaUrl = (path?: string | null): string | null => {
   return clean;
 };
 
-const fallbackMessage = (status: number): string => {
+export interface RequestOptions extends RequestInit {
+  skipAuth?: boolean;
+}
+
+const fallbackMessage = (
+  status: number,
+  options: { hadToken: boolean; skipAuth: boolean },
+): string => {
   if (status === 401) {
-    return 'Tu sesión no es válida o expiró. Iniciá sesión nuevamente.';
+    if (options.skipAuth) {
+      return 'No se pudo cargar el catálogo público desde el servidor. Verificá que el backend esté activo y actualizado.';
+    }
+    return options.hadToken
+      ? 'Tu sesión no es válida o expiró. Iniciá sesión nuevamente.'
+      : 'Se requiere iniciar sesión para acceder a esta sección.';
   }
   if (status === 403) {
     return 'Tu cuenta no tiene permisos de administrador para esta operación.';
@@ -123,19 +135,26 @@ const messageFromPayload = (payload: unknown): string | null => {
   return null;
 };
 
-export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const token =
-    localStorage.getItem('access_token') || sessionStorage.getItem('access_token');
-  const isFormData = typeof FormData !== 'undefined' && init.body instanceof FormData;
+export async function request<T>(
+  path: string,
+  init: RequestOptions = {},
+): Promise<T> {
+  const { skipAuth = false, headers: customHeaders, ...fetchInit } = init;
+  const token = skipAuth
+    ? null
+    : localStorage.getItem('access_token') ||
+      sessionStorage.getItem('access_token');
+  const isFormData =
+    typeof FormData !== 'undefined' && fetchInit.body instanceof FormData;
 
   let response: Response;
   try {
     response = await fetch(`${BASE_URL}${path}`, {
-      ...init,
+      ...fetchInit,
       headers: {
         ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...(init.headers ?? {}),
+        ...(customHeaders ?? {}),
       },
     });
   } catch {
@@ -147,8 +166,9 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   if (!response.ok) {
     const message =
       response.status === 401 || response.status === 403
-        ? fallbackMessage(response.status)
-        : (messageFromPayload(payload) ?? fallbackMessage(response.status));
+        ? fallbackMessage(response.status, { hadToken: Boolean(token), skipAuth })
+        : (messageFromPayload(payload) ??
+          fallbackMessage(response.status, { hadToken: Boolean(token), skipAuth }));
     throw new ApiError(response.status, message);
   }
 

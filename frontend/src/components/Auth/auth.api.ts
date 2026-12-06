@@ -33,11 +33,45 @@ export const isAuth0Configured = (): boolean => {
   );
 };
 
+const isJwtExpired = (token: string): boolean => {
+  const parts = token.split('.');
+  if (parts.length < 2) {
+    return false;
+  }
+  try {
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=');
+    const payload = JSON.parse(atob(padded)) as { exp?: unknown };
+    return typeof payload.exp === 'number' && payload.exp * 1000 <= Date.now();
+  } catch {
+    return false;
+  }
+};
+
+export const clearStoredSession = (): void => {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  localStorage.removeItem('local_user');
+  localStorage.removeItem('access_token');
+  sessionStorage.removeItem('local_user');
+  sessionStorage.removeItem('access_token');
+};
+
 export const getStoredToken = (): string | null => {
   if (typeof window === 'undefined') {
     return null;
   }
-  return localStorage.getItem('access_token') || sessionStorage.getItem('access_token');
+  const token =
+    localStorage.getItem('access_token') || sessionStorage.getItem('access_token');
+  if (!token) {
+    return null;
+  }
+  if (isJwtExpired(token)) {
+    clearStoredSession();
+    return null;
+  }
+  return token;
 };
 
 const postAuth = async (path: string, body: unknown): Promise<{ response: Response; data: unknown }> => {
@@ -78,6 +112,12 @@ export const readStoredSession = (): AuthPublicUser | null => {
   if (typeof window === 'undefined') {
     return null;
   }
+  const rawToken =
+    localStorage.getItem('access_token') || sessionStorage.getItem('access_token');
+  if (rawToken && isJwtExpired(rawToken)) {
+    clearStoredSession();
+    return null;
+  }
   const raw =
     localStorage.getItem('local_user') || sessionStorage.getItem('local_user');
   if (!raw) {
@@ -108,16 +148,6 @@ export const persistSession = (
   if (token) {
     target.setItem('access_token', token);
   }
-};
-
-export const clearStoredSession = (): void => {
-  if (typeof window === 'undefined') {
-    return;
-  }
-  localStorage.removeItem('local_user');
-  localStorage.removeItem('access_token');
-  sessionStorage.removeItem('local_user');
-  sessionStorage.removeItem('access_token');
 };
 
 export const authApi = {
