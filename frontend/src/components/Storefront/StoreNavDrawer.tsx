@@ -217,16 +217,18 @@ export function StoreNavDrawer({
           >
             Deportes y disciplinas
           </button>
-          <button
-            type="button"
-            className="sf-menu-subitem"
-            onClick={() => {
-              onOpenBackoffice();
-              onClose();
-            }}
-          >
-            Panel administrativo (Backoffice)
-          </button>
+          {activeUser?.rol === 'administrador' && (
+            <button
+              type="button"
+              className="sf-menu-subitem"
+              onClick={() => {
+                onOpenBackoffice();
+                onClose();
+              }}
+            >
+              Panel administrativo (Backoffice)
+            </button>
+          )}
         </div>
       </aside>
     </div>

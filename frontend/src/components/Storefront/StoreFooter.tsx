@@ -133,18 +133,20 @@ export function StoreFooter({
                   Lista de Deseos
                 </button>
               </li>
-              <li>
-                <button
-                  type="button"
-                  className="sf-footer__link"
-                  onClick={() => {
-                    onOpenBackoffice();
-                    scrollToTop();
-                  }}
-                >
-                  Panel administrativo
-                </button>
-              </li>
+              {activeUser?.rol === 'administrador' && (
+                <li>
+                  <button
+                    type="button"
+                    className="sf-footer__link"
+                    onClick={() => {
+                      onOpenBackoffice();
+                      scrollToTop();
+                    }}
+                  >
+                    Panel administrativo
+                  </button>
+                </li>
+              )}
             </ul>
           </div>
 

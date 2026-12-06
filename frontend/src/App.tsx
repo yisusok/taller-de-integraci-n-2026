@@ -251,6 +251,18 @@ export default function App() {
   };
 
   const navigateTo = (view: StoreView) => {
+    if (view === 'backoffice' && activeUser?.rol !== 'administrador') {
+      if (!activeUser) {
+        setAuthPromptMessage(
+          'Iniciá sesión con una cuenta de administrador para acceder al Backoffice.',
+        );
+        setActiveView('login');
+      } else {
+        setToastMessage('Acceso restringido: solo administradores.');
+      }
+      scrollTop();
+      return;
+    }
     setAuthPromptMessage(null);
     setActiveView(view);
     scrollTop();
@@ -495,7 +507,7 @@ export default function App() {
     navigateTo('home');
   };
 
-  if (activeView === 'backoffice') {
+  if (activeView === 'backoffice' && activeUser?.rol === 'administrador') {
     return (
       <StockBackoffice
         activeUser={activeUser}

@@ -142,23 +142,25 @@ export function StoreHeader({
 
           <div className="sf-nav-utilities">
             {activeUser?.rol === 'administrador' && (
-              <button
-                type="button"
-                className="sf-admin-pill sf-admin-pill--mobile"
-                onClick={onOpenBackoffice}
-              >
-                Admin
-              </button>
-            )}
+              <>
+                <button
+                  type="button"
+                  className="sf-admin-pill sf-admin-pill--mobile"
+                  onClick={onOpenBackoffice}
+                >
+                  Admin
+                </button>
 
-            <button
-              type="button"
-              className="sf-backoffice-link"
-              onClick={onOpenBackoffice}
-              title="Ir al panel de administración y stock"
-            >
-              Backoffice
-            </button>
+                <button
+                  type="button"
+                  className="sf-backoffice-link"
+                  onClick={onOpenBackoffice}
+                  title="Ir al panel de administración y stock"
+                >
+                  Backoffice
+                </button>
+              </>
+            )}
 
             <button
               type="button"
