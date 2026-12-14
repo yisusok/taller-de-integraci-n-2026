@@ -60,6 +60,8 @@ Explicación clara de la alternativa elegida y la justificación técnica que fu
 
 ## Índice de Decisiones
 
+* **[Requerimientos Relevados y Matriz de Trazabilidad (DUP)](./REQUERIMIENTOS-RELEVADOS.md):** Detalle completo de `RF-01` a `RF-17`, `RNF-01` a `RNF-04` y su vínculo con Issues, Casos de Uso y ADRs.
+
 | ID | Título | Fecha | Estado |
 |---|---|---|---|
 | [ADR-001](./ADR-001-stack-tecnologico.md) | Selección del Stack Tecnológico: NestJS, React y PostgreSQL | 2026-10-15 | Aceptado |
