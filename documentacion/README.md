@@ -9,6 +9,7 @@ Bienvenido al centro de documentación del proyecto **E-commerce**.
   * [ADR-002: Estrategia de Integración Continua (CI/CD) con GitHub Actions](./DR/ADR-002-estrategia-ci-cd.md)
 * **[Diagramas](./diagramas/README.md):** Diagramas del sistema (Arquitectura general C4, Modelo Entidad-Relación y Diagrama de Clases UML).
   * [Diagrama de Clases del Dominio (Mermaid)](./diagramas/diagrama-de-clases.md)
+* **[Guía de Pruebas — Checkout y Mercado Pago (PAY-01 a PAY-07)](./GUIA-PRUEBAS-PAGOS-MERCADOPAGO.md):** Instructivo paso a paso para configurar `.env`, probar en modo sandbox local o con credenciales de prueba de Mercado Pago, webhooks y checklist de QA.
 
 ---
 
