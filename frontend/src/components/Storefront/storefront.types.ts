@@ -49,6 +49,8 @@ export type StoreView =
   | 'forgot-password'
   | 'reset-password'
   | 'account'
+  | 'checkout'
+  | 'payment-result'
   | 'backoffice';
 
 export type PriceRangeFilter = 'all' | 'under-80k' | '80k-140k' | 'over-140k';
