@@ -64,3 +64,4 @@
 | **RNF-01** | Responsive y diseño visual | Must | `UI-01`, `TEST-04` | — | [ADR-008](./ADR-008-sistema-de-diseno-responsive-y-paleta.md) |
 | **RNF-02, 03** | Trazabilidad stock y seguridad JWT | Must | `STOCK-01`, `TEST-01`, `AUTH-05` | — | [ADR-003](./ADR-003-gestion-stock-ledger.md), [ADR-005](./ADR-005-middleware-proteccion-control-acceso.md) |
 | **RNF-04** | Rendimiento (< 2s) | Should | `CAT-03`, `TEST-04` | — | [ADR-007](./ADR-007-catalogo-productos-variantes-categorias.md) |
+
