@@ -9,6 +9,7 @@ interface CartDrawerProps {
   onUpdateQuantity: (key: string, nextQty: number) => void;
   onRemoveItem: (key: string) => void;
   onContinueShopping: () => void;
+  onProceedToCheckout: () => void;
 }
 
 export function CartDrawer({
@@ -18,6 +19,7 @@ export function CartDrawer({
   onUpdateQuantity,
   onRemoveItem,
   onContinueShopping,
+  onProceedToCheckout,
 }: CartDrawerProps) {
   useEffect(() => {
     if (!open) return;
@@ -143,9 +145,17 @@ export function CartDrawer({
               <span>Subtotal</span>
               <strong>{formatArs(subtotal)}</strong>
             </div>
-            <p className="sf-cart-note">
-              Checkout integrado con Mercado Pago y selección de domicilio disponible en el próximo módulo.
-            </p>
+            <button
+              type="button"
+              className="sf-btn sf-btn--primary sf-btn--block"
+              style={{ marginBottom: 10 }}
+              onClick={() => {
+                onClose();
+                onProceedToCheckout();
+              }}
+            >
+              INICIAR CHECKOUT
+            </button>
             <button
               type="button"
               className="sf-btn sf-btn--outline sf-btn--block"

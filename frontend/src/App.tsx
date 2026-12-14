@@ -23,6 +23,8 @@ import { SportsView } from './components/Storefront/SportsView';
 import { CatalogView } from './components/Storefront/CatalogView';
 import { ProductDetailView } from './components/Storefront/ProductDetailView';
 import { FavoritesView } from './components/Storefront/FavoritesView';
+import { CheckoutView } from './components/Checkout/CheckoutView';
+import { PaymentResultView } from './components/Checkout/PaymentResultView';
 import {
   DEFAULT_CATALOG_FILTERS,
   getDefaultAvailableVariant,
@@ -37,13 +39,41 @@ import type {
 
 const getInitialState = () => {
   if (typeof window === 'undefined') {
-    return { view: 'home' as StoreView, token: '' };
+    return {
+      view: 'home' as StoreView,
+      token: '',
+      paymentOrderId: '',
+      paymentStatus: 'pending' as 'success' | 'failure' | 'pending',
+      paymentId: '',
+    };
   }
   const params = new URLSearchParams(window.location.search);
   const token = params.get('token');
+  const paymentStatus = params.get('payment_status');
+  const orderId = params.get('order_id');
+  const paymentId = params.get('payment_id') || '';
+
+  if (
+    orderId &&
+    (paymentStatus === 'success' ||
+      paymentStatus === 'failure' ||
+      paymentStatus === 'pending')
+  ) {
+    return {
+      view: 'payment-result' as StoreView,
+      token: '',
+      paymentOrderId: orderId,
+      paymentStatus: paymentStatus as 'success' | 'failure' | 'pending',
+      paymentId,
+    };
+  }
+
   return {
     view: (token ? 'reset-password' : 'home') as StoreView,
     token: token || '',
+    paymentOrderId: '',
+    paymentStatus: 'pending' as 'success' | 'failure' | 'pending',
+    paymentId: '',
   };
 };
 
@@ -58,6 +88,19 @@ export default function App() {
     null,
   );
   const [resetToken, setResetToken] = useState<string>(initial.token);
+  const [paymentResultState, setPaymentResultState] = useState<{
+    orderId: string;
+    status: 'success' | 'failure' | 'pending';
+    paymentId?: string;
+  } | null>(
+    initial.paymentOrderId
+      ? {
+          orderId: initial.paymentOrderId,
+          status: initial.paymentStatus,
+          paymentId: initial.paymentId || undefined,
+        }
+      : null,
+  );
   const [registeredUsersCount, setRegisteredUsersCount] = useState(0);
   const [authPromptMessage, setAuthPromptMessage] = useState<string | null>(
     null,
@@ -823,6 +866,40 @@ export default function App() {
             )}
           </div>
         )}
+        {activeView === 'checkout' && (
+          <CheckoutView
+            activeUser={activeUser}
+            cartItems={cartItems}
+            onRequireLogin={() => {
+              setAuthPromptMessage(
+                'Inicia sesión para completar tu compra y elegir tu dirección de envío.',
+              );
+              navigateTo('login');
+            }}
+            onBackToStore={handleOpenCatalogWithReset}
+            onSimulatedResult={(orderId, status) => {
+              setPaymentResultState({ orderId, status });
+              navigateTo('payment-result');
+            }}
+          />
+        )}
+
+        {activeView === 'payment-result' && paymentResultState && (
+          <PaymentResultView
+            orderId={paymentResultState.orderId}
+            status={paymentResultState.status}
+            paymentId={paymentResultState.paymentId}
+            onOrderPaid={() => {
+              setCartItems([]);
+              setStoreReloadNonce((n) => n + 1);
+            }}
+            onReturnToCart={() => {
+              navigateTo('home');
+              setCartDrawerOpen(true);
+            }}
+            onContinueShopping={handleOpenCatalogWithReset}
+          />
+        )}
       </main>
 
       {(activeView === 'home' ||
@@ -859,6 +936,7 @@ export default function App() {
         onUpdateQuantity={handleUpdateCartQuantity}
         onRemoveItem={handleRemoveCartItem}
         onContinueShopping={handleOpenCatalogWithReset}
+        onProceedToCheckout={() => navigateTo('checkout')}
       />
 
       {toastMessage && (

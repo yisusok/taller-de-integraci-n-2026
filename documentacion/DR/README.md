@@ -60,6 +60,8 @@ Explicación clara de la alternativa elegida y la justificación técnica que fu
 
 ## Índice de Decisiones
 
+* **[Requerimientos Relevados y Matriz de Trazabilidad (DUP)](./REQUERIMIENTOS-RELEVADOS.md):** Detalle completo de `RF-01` a `RF-17`, `RNF-01` a `RNF-04` y su vínculo con Issues, Casos de Uso y ADRs.
+
 | ID | Título | Fecha | Estado |
 |---|---|---|---|
 | [ADR-001](./ADR-001-stack-tecnologico.md) | Selección del Stack Tecnológico: NestJS, React y PostgreSQL | 2026-10-15 | Aceptado |
@@ -70,3 +72,4 @@ Explicación clara de la alternativa elegida y la justificación técnica que fu
 | [ADR-006](./ADR-006-libreta-direcciones-envio.md) | Libreta de Direcciones de Envío con Límite de 3 Domicilios y Gestión de Predeterminada (AUTH-06) | 2026-10-29 | Aceptado |
 | [ADR-007](./ADR-007-catalogo-productos-variantes-categorias.md) | Catálogo de Productos, Variantes y Categorías Integrado al Libro Mayor de Stock (CAT-01) | 2026-11-19 | Aceptado |
 | [ADR-008](./ADR-008-sistema-de-diseno-responsive-y-paleta.md) | Sistema de Diseño Responsive, Paleta Extraída del Logo y Maquetación Mobile-First (UI-01) | 2026-11-20 | Aceptado |
+| [ADR-009](./ADR-009-checkout-pro-mercado-pago-y-reservas.md) | Checkout, Envío Simulado, Reserva Temporal de Stock e Integración Checkout Pro de Mercado Pago (PAY-01 a PAY-07) | 2026-12-14 | Aceptado |
