@@ -7,10 +7,7 @@ Esta guía detalla paso a paso cómo configurar el entorno local (`.env`) y cóm
 ## 1. Requisitos previos y levantamiento local
 
 1. **Base de datos PostgreSQL:**
-   ```bash
-   docker compose up -d
-   ```
-   *(O usar una instancia local de PostgreSQL con los datos configurados en `.env`).*
+   Asegúrate de tener corriendo tu instancia local de PostgreSQL con la base de datos configurada en `.env` (`DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`). En desarrollo (`NODE_ENV=development`), TypeORM sincroniza automáticamente las tablas (`orders`, `order_items`, `stock_reservations`) al iniciar el backend.
 
 2. **Variables de entorno (`.env`):**
    Copia `.env.example` a `.env` en la raíz del repositorio (el backend lee automáticamente `.env` y `../.env`):
@@ -157,3 +154,4 @@ npm run build
 | `POST` | `/api/payments/orders/:id/confirm-return` | JWT | Procesa el retorno `success`, `failure` o `pending` desde Mercado Pago o sandbox. |
 | `GET` | `/api/payments/orders/:id/receipt` | JWT | Devuelve el comprobante HTML no fiscal del pedido. |
 | `POST` | `/api/payments/webhook` | Pública (HMAC) | Recibe notificaciones IPN/Webhook de Mercado Pago y actualiza pedido + stock. |
+
